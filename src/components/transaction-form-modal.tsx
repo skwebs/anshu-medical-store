@@ -135,16 +135,25 @@ function TransactionFormBody({
       return;
     }
 
-    const validItems =
+    const namedRows =
       type === "CREDIT_SALE" && useItemized
-        ? items
-            .filter((i) => i.medicineName.trim() !== "")
-            .map((i) => ({
-              medicineName: i.medicineName.trim(),
-              quantity: Number(i.quantity) || 1,
-              unitPrice: Number(i.unitPrice) || 0,
-            }))
+        ? items.filter((i) => i.medicineName.trim() !== "")
         : [];
+
+    const hasInvalidQty = namedRows.some((i) => {
+      const qty = Number(i.quantity);
+      return !i.quantity.trim() || !Number.isInteger(qty) || qty < 1;
+    });
+    if (hasInvalidQty) {
+      toast.error("Quantity must be a whole number (at least 1).");
+      return;
+    }
+
+    const validItems = namedRows.map((i) => ({
+      medicineName: i.medicineName.trim(),
+      quantity: Number(i.quantity),
+      unitPrice: Number(i.unitPrice) || 0,
+    }));
 
     if (finalAmount <= 0 && validItems.length === 0) {
       toast.error("Enter an amount greater than ₹0 or add medicine items.");
@@ -373,12 +382,19 @@ function TransactionFormBody({
                     <div className="col-span-4 sm:col-span-2">
                       <input
                         type="number"
-                        min="0.1"
-                        step="0.5"
+                        min="1"
+                        step="1"
+                        inputMode="numeric"
                         value={row.quantity}
-                        onChange={(e) =>
-                          updateItemRow(idx, { quantity: e.target.value })
-                        }
+                        onKeyDown={(e) => {
+                          if ([".", ",", "e", "E", "+", "-"].includes(e.key)) {
+                            e.preventDefault();
+                          }
+                        }}
+                        onChange={(e) => {
+                          const digitsOnly = e.target.value.replace(/\D/g, "");
+                          updateItemRow(idx, { quantity: digitsOnly });
+                        }}
                         placeholder="Qty"
                         className="w-full rounded-md border border-line sm:border-transparent bg-surface-muted/40 sm:bg-transparent px-2 py-1.5 text-right text-sm tabular-nums text-ink focus:border-brand focus:bg-white focus:outline-none"
                       />

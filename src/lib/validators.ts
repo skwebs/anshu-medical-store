@@ -85,7 +85,8 @@ export const saleItemSchema = z.object({
   medicineName: z.string().trim().min(1, "Item name is required").max(200),
   quantity: z.coerce
     .number()
-    .positive("Quantity must be greater than 0")
+    .int("Quantity must be a whole number")
+    .min(1, "Quantity must be at least 1")
     .max(100000),
   unitPrice: z.coerce
     .number()
