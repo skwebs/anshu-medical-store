@@ -69,7 +69,8 @@ export const customerSchema = z.object({
   address: optionalString,
   notes: optionalString,
   creditLimit: z
-    .union([z.number(), z.string(), z.null(), z.undefined()])
+    .union([z.number(), z.string(), z.null()])
+    .optional()
     .transform((val) => {
       if (val === null || val === undefined || val === "") return null;
       const num = Number(val);

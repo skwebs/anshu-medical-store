@@ -1,11 +1,12 @@
-import { NextResponse } from "next/server";
 import { destroyCurrentSession } from "@/lib/auth";
-import { handleApiError } from "@/lib/api-helpers";
+import { handleApiError, jsonNoStore } from "@/lib/api-helpers";
 
-export async function POST() {
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request) {
   try {
-    await destroyCurrentSession();
-    return NextResponse.json({ ok: true });
+    await destroyCurrentSession(request);
+    return jsonNoStore({ ok: true });
   } catch (error) {
     return handleApiError(error);
   }

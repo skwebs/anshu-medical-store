@@ -24,7 +24,7 @@ function ShopProfileForm({ initial }: { initial: ShopSettingsData }) {
   async function handleSaveShop(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await updateMutation.mutateAsync({
+      const res = await updateMutation.mutateAsync({
         shopName,
         tagline,
         phone,
@@ -34,6 +34,9 @@ function ShopProfileForm({ initial }: { initial: ShopSettingsData }) {
         gstNumber,
         upiId,
       });
+      if (!res?.settings?.shopName) {
+        throw new Error("Server did not confirm shop settings update.");
+      }
       toast.success("Shop details saved — statements will use updated info.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save settings");

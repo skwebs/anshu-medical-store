@@ -174,14 +174,23 @@ function TransactionFormBody({
 
     try {
       if (isEditing && editingTransaction) {
-        await updateMutation.mutateAsync({ id: editingTransaction.id, payload });
+        const res = await updateMutation.mutateAsync({
+          id: editingTransaction.id,
+          payload,
+        });
+        if (!res?.transaction?.id) {
+          throw new Error("Server did not confirm transaction update.");
+        }
         toast.success("Transaction updated");
       } else {
-        await createMutation.mutateAsync(payload);
+        const res = await createMutation.mutateAsync(payload);
+        if (!res?.transaction?.id) {
+          throw new Error("Server did not confirm transaction save.");
+        }
         toast.success(
           type === "CREDIT_SALE"
-            ? `Credit sale of ${formatCurrency(finalAmount)} recorded`
-            : `Payment of ${formatCurrency(finalAmount)} received`
+            ? `Credit sale of ${formatCurrency(res.transaction.amount)} recorded`
+            : `Payment of ${formatCurrency(res.transaction.amount)} received`
         );
       }
       onClose();

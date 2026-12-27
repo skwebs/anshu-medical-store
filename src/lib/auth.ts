@@ -8,6 +8,23 @@ import type { AuthUser } from "@/lib/types";
 export const SESSION_COOKIE_NAME = "ams_session";
 const SESSION_TTL_DAYS = 14;
 
+export function shouldUseSecureCookie(request?: Request): boolean {
+  if (process.env.COOKIE_SECURE === "true") return true;
+  if (process.env.COOKIE_SECURE === "false") return false;
+  if (request) {
+    const forwardedProto = request.headers.get("x-forwarded-proto");
+    if (forwardedProto) {
+      return forwardedProto.split(",")[0].trim() === "https";
+    }
+    try {
+      return new URL(request.url).protocol === "https:";
+    } catch {
+      // fall through
+    }
+  }
+  return process.env.NODE_ENV === "production";
+}
+
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(password, salt, 64).toString("hex");
@@ -46,29 +63,29 @@ export async function createSession(userId: string): Promise<{ token: string; ex
   return { token, expiresAt };
 }
 
-export async function setSessionCookie(token: string, expiresAt: Date) {
+export async function setSessionCookie(token: string, expiresAt: Date, request?: Request) {
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: shouldUseSecureCookie(request),
     path: "/",
     expires: expiresAt,
   });
 }
 
-export async function clearSessionCookie() {
+export async function clearSessionCookie(request?: Request) {
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: shouldUseSecureCookie(request),
     path: "/",
     maxAge: 0,
   });
 }
 
-export async function destroyCurrentSession(): Promise<void> {
+export async function destroyCurrentSession(request?: Request): Promise<void> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (token && isDatabaseConfigured()) {
@@ -76,9 +93,14 @@ export async function destroyCurrentSession(): Promise<void> {
     const tokenHash = hashSessionToken(token);
     await db.delete(sessions).where(eq(sessions.tokenHash, tokenHash));
   }
-  await clearSessionCookie();
+  await clearSessionCookie(request);
 }
 
+/**
+ * Returns the authenticated user or `null` when there is no valid session.
+ * Genuine database/network errors are NOT swallowed — they propagate so callers
+ * receive a proper 503/500 error instead of a misleading 401 redirect.
+ */
 export async function getSessionUser(): Promise<AuthUser | null> {
   if (!isDatabaseConfigured()) return null;
 
@@ -86,27 +108,23 @@ export async function getSessionUser(): Promise<AuthUser | null> {
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
 
-  try {
-    const db = getDb();
-    const tokenHash = hashSessionToken(token);
-    const now = new Date();
+  const db = getDb();
+  const tokenHash = hashSessionToken(token);
+  const now = new Date();
 
-    const rows = await db
-      .select({
-        id: users.id,
-        name: users.name,
-        email: users.email,
-        role: users.role,
-      })
-      .from(sessions)
-      .innerJoin(users, eq(sessions.userId, users.id))
-      .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, now)))
-      .limit(1);
+  const rows = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+    })
+    .from(sessions)
+    .innerJoin(users, eq(sessions.userId, users.id))
+    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, now)))
+    .limit(1);
 
-    return rows[0] ?? null;
-  } catch {
-    return null;
-  }
+  return rows[0] ?? null;
 }
 
 export class UnauthorizedError extends Error {

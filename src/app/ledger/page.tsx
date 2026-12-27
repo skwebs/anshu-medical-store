@@ -139,7 +139,10 @@ export default function LedgerPage() {
   async function handleConfirmDelete() {
     if (!confirmDelete) return;
     try {
-      await deleteMutation.mutateAsync(confirmDelete.id);
+      const res = await deleteMutation.mutateAsync(confirmDelete.id);
+      if (res?.ok !== true) {
+        throw new Error("Server did not confirm transaction deletion.");
+      }
       toast.success("Transaction removed");
       setConfirmDelete(null);
     } catch (err) {

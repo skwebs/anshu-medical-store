@@ -95,7 +95,10 @@ export default function CustomerDetailPage({
 
   async function handleDeleteCustomer() {
     try {
-      await deleteCustomerMutation.mutateAsync(id);
+      const res = await deleteCustomerMutation.mutateAsync(id);
+      if (res?.ok !== true) {
+        throw new Error("Server did not confirm customer deletion.");
+      }
       toast.success("Customer deleted");
       router.push("/customers");
     } catch (err) {
@@ -106,7 +109,10 @@ export default function CustomerDetailPage({
   async function handleDeleteTx() {
     if (!confirmDeleteTx) return;
     try {
-      await deleteTxMutation.mutateAsync(confirmDeleteTx.id);
+      const res = await deleteTxMutation.mutateAsync(confirmDeleteTx.id);
+      if (res?.ok !== true) {
+        throw new Error("Server did not confirm transaction deletion.");
+      }
       toast.success("Transaction deleted");
       setConfirmDeleteTx(null);
     } catch (err) {

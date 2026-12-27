@@ -1,16 +1,17 @@
-import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { shopSettings } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { getShopSettings } from "@/lib/ledger-queries";
 import { shopSettingsSchema } from "@/lib/validators";
-import { handleApiError } from "@/lib/api-helpers";
+import { handleApiError, jsonNoStore } from "@/lib/api-helpers";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
     await requireAuth();
     const settings = await getShopSettings();
-    return NextResponse.json({ settings });
+    return jsonNoStore({ settings });
   } catch (error) {
     return handleApiError(error);
   }
@@ -53,7 +54,14 @@ export async function PATCH(request: Request) {
       })
       .returning();
 
-    return NextResponse.json({
+    if (!saved) {
+      return jsonNoStore(
+        { error: "Shop settings could not be saved.", code: "WRITE_FAILED" },
+        { status: 500 }
+      );
+    }
+
+    return jsonNoStore({
       settings: {
         ...saved,
         updatedAt: saved.updatedAt.toISOString(),

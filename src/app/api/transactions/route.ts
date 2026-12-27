@@ -1,12 +1,14 @@
-import { NextResponse } from "next/server";
+import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { creditSaleItems, customers, ledgerTransactions } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { fetchTransactions } from "@/lib/ledger-queries";
 import { createTransactionSchema } from "@/lib/validators";
-import { handleApiError, isValidUuid } from "@/lib/api-helpers";
+import { handleApiError, isValidUuid, jsonNoStore } from "@/lib/api-helpers";
 import type { TransactionFilters } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
@@ -27,7 +29,7 @@ export async function GET(request: Request) {
     };
 
     const transactions = await fetchTransactions(filters);
-    return NextResponse.json({ transactions });
+    return jsonNoStore({ transactions });
   } catch (error) {
     return handleApiError(error);
   }
@@ -49,7 +51,7 @@ export async function POST(request: Request) {
       .limit(1);
 
     if (!customer) {
-      return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+      return jsonNoStore({ error: "Customer not found" }, { status: 404 });
     }
 
     const items = parsed.type === "CREDIT_SALE" ? parsed.items ?? [] : [];
@@ -63,15 +65,17 @@ export async function POST(request: Request) {
         : Math.round((parsed.amount ?? 0) * 100) / 100;
 
     if (finalAmount <= 0) {
-      return NextResponse.json(
+      return jsonNoStore(
         { error: "Transaction amount must be greater than ₹0" },
         { status: 400 }
       );
     }
 
-    const [createdTx] = await db
+    const txId = crypto.randomUUID();
+    const insertTxQuery = db
       .insert(ledgerTransactions)
       .values({
+        id: txId,
         customerId: parsed.customerId,
         type: parsed.type,
         amount: finalAmount.toFixed(2),
@@ -83,6 +87,7 @@ export async function POST(request: Request) {
       })
       .returning();
 
+    let createdTx;
     let savedItems: {
       id: string;
       medicineName: string;
@@ -92,11 +97,11 @@ export async function POST(request: Request) {
     }[] = [];
 
     if (items.length > 0) {
-      const insertedItems = await db
+      const insertItemsQuery = db
         .insert(creditSaleItems)
         .values(
           items.map((item) => ({
-            transactionId: createdTx.id,
+            transactionId: txId,
             medicineName: item.medicineName,
             quantity: item.quantity.toFixed(2),
             unitPrice: item.unitPrice.toFixed(2),
@@ -105,16 +110,28 @@ export async function POST(request: Request) {
         )
         .returning();
 
-      savedItems = insertedItems.map((i) => ({
+      const [txRows, itemRows] = await db.batch([insertTxQuery, insertItemsQuery]);
+      createdTx = txRows[0];
+      savedItems = itemRows.map((i) => ({
         id: i.id,
         medicineName: i.medicineName,
         quantity: Number(i.quantity),
         unitPrice: Number(i.unitPrice),
         lineTotal: Number(i.lineTotal),
       }));
+    } else {
+      const txRows = await insertTxQuery;
+      createdTx = txRows[0];
     }
 
-    return NextResponse.json(
+    if (!createdTx) {
+      return jsonNoStore(
+        { error: "Transaction could not be saved.", code: "WRITE_FAILED" },
+        { status: 500 }
+      );
+    }
+
+    return jsonNoStore(
       {
         transaction: {
           ...createdTx,

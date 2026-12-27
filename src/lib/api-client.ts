@@ -18,6 +18,9 @@ export async function apiFetch<T>(
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
+  if (!headers.has("Accept")) {
+    headers.set("Accept", "application/json");
+  }
 
   const response = await fetch(url, {
     ...options,
@@ -26,7 +29,30 @@ export async function apiFetch<T>(
     cache: "no-store",
   });
 
-  const data = await response.json().catch(() => ({}));
+  const contentType = response.headers.get("content-type") ?? "";
+  const isJson = contentType.includes("application/json");
+
+  let data: Record<string, unknown> | null = null;
+  if (isJson) {
+    try {
+      data = (await response.json()) as Record<string, unknown>;
+    } catch {
+      if (response.ok) {
+        throw new ApiError(
+          "Server returned malformed JSON. The operation may not have completed.",
+          response.status,
+          "INVALID_RESPONSE"
+        );
+      }
+      data = null;
+    }
+  } else if (response.ok) {
+    throw new ApiError(
+      "Server returned an unexpected non-JSON response. Please check your session and server logs.",
+      response.status,
+      "INVALID_RESPONSE"
+    );
+  }
 
   if (!response.ok) {
     if (
@@ -37,14 +63,17 @@ export async function apiFetch<T>(
       window.location.pathname !== "/login" &&
       window.location.pathname !== "/setup"
     ) {
-      window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+      window.location.assign(
+        `/login?next=${encodeURIComponent(window.location.pathname)}`
+      );
     }
-    throw new ApiError(
-      data?.error ?? `Request failed (${response.status})`,
-      response.status,
-      data?.code
-    );
+    const errMsg =
+      typeof data?.error === "string"
+        ? data.error
+        : `Request failed (${response.status})`;
+    const errCode = typeof data?.code === "string" ? data.code : undefined;
+    throw new ApiError(errMsg, response.status, errCode);
   }
 
-  return data as T;
+  return (data ?? {}) as T;
 }

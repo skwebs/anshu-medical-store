@@ -1,11 +1,12 @@
-import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { customers } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { fetchCustomerSummaries } from "@/lib/ledger-queries";
 import { customerSchema } from "@/lib/validators";
-import { handleApiError } from "@/lib/api-helpers";
+import { handleApiError, jsonNoStore } from "@/lib/api-helpers";
 import type { CustomerFilters } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
     };
 
     const list = await fetchCustomerSummaries(filters);
-    return NextResponse.json({ customers: list });
+    return jsonNoStore({ customers: list });
   } catch (error) {
     return handleApiError(error);
   }
@@ -45,7 +46,14 @@ export async function POST(request: Request) {
       })
       .returning();
 
-    return NextResponse.json(
+    if (!created) {
+      return jsonNoStore(
+        { error: "Customer could not be saved.", code: "WRITE_FAILED" },
+        { status: 500 }
+      );
+    }
+
+    return jsonNoStore(
       {
         customer: {
           ...created,
