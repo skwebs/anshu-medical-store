@@ -16,6 +16,7 @@ import {
   Filter,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
+import { PasswordInput } from "@/components/ui/password-input";
 import { apiFetch } from "@/lib/api-client";
 
 interface AuthStatus {
@@ -233,19 +234,15 @@ function LoginFormContent() {
                 >
                   Password
                 </label>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
-                  <input
-                    id="login-password"
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    className="w-full rounded-xl border border-line bg-white pl-10 pr-4 py-2.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
-                  />
-                </div>
+                <PasswordInput
+                  id="login-password"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  leftIcon={<Lock className="h-4 w-4" />}
+                />
               </div>
 
               <button

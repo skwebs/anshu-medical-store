@@ -13,6 +13,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
+import { PasswordInput } from "@/components/ui/password-input";
 import { apiFetch } from "@/lib/api-client";
 
 interface AuthStatus {
@@ -207,15 +208,14 @@ export default function SetupPage() {
                   >
                     Password (min 8 chars) <span className="text-due">*</span>
                   </label>
-                  <input
+                  <PasswordInput
                     id="setup-password"
-                    type="password"
                     required
                     minLength={8}
+                    autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Strong password"
-                    className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                   />
                 </div>
                 <div>
@@ -225,15 +225,14 @@ export default function SetupPage() {
                   >
                     Confirm Password <span className="text-due">*</span>
                   </label>
-                  <input
+                  <PasswordInput
                     id="setup-confirm"
-                    type="password"
                     required
                     minLength={8}
+                    autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Repeat password"
-                    className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                   />
                 </div>
               </div>

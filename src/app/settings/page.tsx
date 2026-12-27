@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Loader2, Save, Store, Lock } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ErrorBanner, SkeletonRows } from "@/components/ui/states";
+import { PasswordInput } from "@/components/ui/password-input";
 import { useShopSettings, useUpdateSettings } from "@/hooks/use-ledger";
 import { apiFetch } from "@/lib/api-client";
 import type { ShopSettingsData } from "@/lib/types";
@@ -248,42 +249,52 @@ export default function SettingsPage() {
 
           <form onSubmit={handleChangePassword} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5">
+              <label
+                htmlFor="settings-current-password"
+                className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5"
+              >
                 Current Password
               </label>
-              <input
-                type="password"
+              <PasswordInput
+                id="settings-current-password"
                 required
+                autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full max-w-md rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                wrapperClassName="max-w-md"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5">
+                <label
+                  htmlFor="settings-new-password"
+                  className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5"
+                >
                   New Password (min 8 chars)
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
+                  id="settings-new-password"
                   required
                   minLength={8}
+                  autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5">
+                <label
+                  htmlFor="settings-confirm-password"
+                  className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5"
+                >
                   Confirm New Password
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
+                  id="settings-confirm-password"
                   required
                   minLength={8}
+                  autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                 />
               </div>
             </div>
