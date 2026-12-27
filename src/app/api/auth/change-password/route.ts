@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
 import { hashPassword, requireAuth, verifyPassword } from "@/lib/auth";
 import { changePasswordSchema } from "@/lib/validators";
-import { handleApiError } from "@/lib/api-helpers";
+import { handleApiError, jsonNoStore } from "@/lib/api-helpers";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
     const db = getDb();
     const [row] = await db.select().from(users).where(eq(users.id, authUser.id)).limit(1);
     if (!row || !verifyPassword(parsed.currentPassword, row.passwordHash)) {
-      return NextResponse.json(
+      return jsonNoStore(
         { error: "Current password is incorrect." },
         { status: 400 }
       );
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
       })
       .where(eq(users.id, authUser.id));
 
-    return NextResponse.json({ ok: true });
+    return jsonNoStore({ ok: true });
   } catch (error) {
     return handleApiError(error);
   }

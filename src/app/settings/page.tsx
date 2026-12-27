@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Loader2, Save, Store, Lock } from "lucide-react";
+import { Loader2, Save, Store, Lock, AlertCircle } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ErrorBanner, SkeletonRows } from "@/components/ui/states";
+import { PasswordInput } from "@/components/ui/password-input";
 import { useShopSettings, useUpdateSettings } from "@/hooks/use-ledger";
 import { apiFetch } from "@/lib/api-client";
 import type { ShopSettingsData } from "@/lib/types";
@@ -24,7 +25,7 @@ function ShopProfileForm({ initial }: { initial: ShopSettingsData }) {
   async function handleSaveShop(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await updateMutation.mutateAsync({
+      const res = await updateMutation.mutateAsync({
         shopName,
         tagline,
         phone,
@@ -34,6 +35,9 @@ function ShopProfileForm({ initial }: { initial: ShopSettingsData }) {
         gstNumber,
         upiId,
       });
+      if (!res?.settings?.shopName) {
+        throw new Error("Server did not confirm shop settings update.");
+      }
       toast.success("Shop details saved — statements will use updated info.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save settings");
@@ -172,30 +176,42 @@ export default function SettingsPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [changingPwd, setChangingPwd] = useState(false);
 
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
+    setPasswordError(null);
     if (newPassword.length < 8) {
-      toast.error("New password must be at least 8 characters.");
+      const msg = "New password must be at least 8 characters.";
+      setPasswordError(msg);
+      toast.error(msg);
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error("New passwords do not match.");
+      const msg = "New passwords do not match.";
+      setPasswordError(msg);
+      toast.error(msg);
       return;
     }
     setChangingPwd(true);
     try {
-      await apiFetch("/api/auth/change-password", {
+      const res = await apiFetch<{ ok: boolean }>("/api/auth/change-password", {
         method: "POST",
         body: JSON.stringify({ currentPassword, newPassword }),
       });
+      if (res?.ok !== true) {
+        throw new Error("Server did not confirm password update.");
+      }
       toast.success("Password updated successfully");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not change password");
+      const msg =
+        err instanceof Error ? err.message : "Could not change password";
+      setPasswordError(msg);
+      toast.error(msg);
     } finally {
       setChangingPwd(false);
     }
@@ -245,45 +261,74 @@ export default function SettingsPage() {
 
           <form onSubmit={handleChangePassword} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5">
+              <label
+                htmlFor="settings-current-password"
+                className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5"
+              >
                 Current Password
               </label>
-              <input
-                type="password"
+              <PasswordInput
+                id="settings-current-password"
                 required
+                autoComplete="current-password"
                 value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full max-w-md rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                onChange={(e) => {
+                  setCurrentPassword(e.target.value);
+                  if (passwordError) setPasswordError(null);
+                }}
+                wrapperClassName="max-w-md"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5">
+                <label
+                  htmlFor="settings-new-password"
+                  className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5"
+                >
                   New Password (min 8 chars)
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
+                  id="settings-new-password"
                   required
                   minLength={8}
+                  autoComplete="new-password"
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                  }}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5">
+                <label
+                  htmlFor="settings-confirm-password"
+                  className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5"
+                >
                   Confirm New Password
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
+                  id="settings-confirm-password"
                   required
                   minLength={8}
+                  autoComplete="new-password"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                  }}
                 />
               </div>
             </div>
+            {passwordError && (
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="flex max-w-2xl items-start gap-2.5 rounded-xl border border-due-border bg-due-soft px-3.5 py-3 text-xs sm:text-sm font-medium text-due"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span className="leading-snug">{passwordError}</span>
+              </div>
+            )}
             <div className="flex justify-end pt-1">
               <button
                 type="submit"

@@ -1,11 +1,12 @@
-import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { customers } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { fetchCustomerById } from "@/lib/ledger-queries";
 import { customerSchema } from "@/lib/validators";
-import { handleApiError, isValidUuid } from "@/lib/api-helpers";
+import { handleApiError, isValidUuid, jsonNoStore } from "@/lib/api-helpers";
+
+export const dynamic = "force-dynamic";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -16,14 +17,14 @@ export async function GET(_request: Request, context: RouteContext) {
     await requireAuth();
     const { id } = await context.params;
     if (!isValidUuid(id)) {
-      return NextResponse.json({ error: "Invalid customer ID" }, { status: 400 });
+      return jsonNoStore({ error: "Invalid customer ID" }, { status: 400 });
     }
 
     const customer = await fetchCustomerById(id);
     if (!customer) {
-      return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+      return jsonNoStore({ error: "Customer not found" }, { status: 404 });
     }
-    return NextResponse.json({ customer });
+    return jsonNoStore({ customer });
   } catch (error) {
     return handleApiError(error);
   }
@@ -34,7 +35,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     await requireAuth();
     const { id } = await context.params;
     if (!isValidUuid(id)) {
-      return NextResponse.json({ error: "Invalid customer ID" }, { status: 400 });
+      return jsonNoStore({ error: "Invalid customer ID" }, { status: 400 });
     }
 
     const body = await request.json();
@@ -56,11 +57,11 @@ export async function PATCH(request: Request, context: RouteContext) {
       .returning();
 
     if (!updated) {
-      return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+      return jsonNoStore({ error: "Customer not found" }, { status: 404 });
     }
 
     const summary = await fetchCustomerById(id);
-    return NextResponse.json({ customer: summary });
+    return jsonNoStore({ customer: summary });
   } catch (error) {
     return handleApiError(error);
   }
@@ -71,7 +72,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     await requireAuth();
     const { id } = await context.params;
     if (!isValidUuid(id)) {
-      return NextResponse.json({ error: "Invalid customer ID" }, { status: 400 });
+      return jsonNoStore({ error: "Invalid customer ID" }, { status: 400 });
     }
 
     const db = getDb();
@@ -81,10 +82,10 @@ export async function DELETE(_request: Request, context: RouteContext) {
       .returning({ id: customers.id });
 
     if (!deleted) {
-      return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+      return jsonNoStore({ error: "Customer not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ ok: true, id: deleted.id });
+    return jsonNoStore({ ok: true, id: deleted.id });
   } catch (error) {
     return handleApiError(error);
   }

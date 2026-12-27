@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { fetchCustomerStatement } from "@/lib/ledger-queries";
-import { handleApiError, isValidUuid } from "@/lib/api-helpers";
+import { handleApiError, isValidUuid, jsonNoStore } from "@/lib/api-helpers";
+
+export const dynamic = "force-dynamic";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -14,7 +15,7 @@ export async function GET(request: Request, context: RouteContext) {
     await requireAuth();
     const { id } = await context.params;
     if (!isValidUuid(id)) {
-      return NextResponse.json({ error: "Invalid customer ID" }, { status: 400 });
+      return jsonNoStore({ error: "Invalid customer ID" }, { status: 400 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -25,10 +26,10 @@ export async function GET(request: Request, context: RouteContext) {
 
     const statement = await fetchCustomerStatement(id, from, to);
     if (!statement) {
-      return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+      return jsonNoStore({ error: "Customer not found" }, { status: 404 });
     }
 
-    return NextResponse.json(statement);
+    return jsonNoStore(statement);
   } catch (error) {
     return handleApiError(error);
   }

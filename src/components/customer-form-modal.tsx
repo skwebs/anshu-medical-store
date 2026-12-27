@@ -55,10 +55,16 @@ function CustomerFormBody({
     try {
       if (isEditing && customer) {
         const res = await updateMutation.mutateAsync(payload);
+        if (!res?.customer?.id) {
+          throw new Error("Server did not confirm customer update.");
+        }
         toast.success(`Updated ${res.customer.name}`);
         onSuccess?.(res.customer);
       } else {
         const res = await createMutation.mutateAsync(payload);
+        if (!res?.customer?.id) {
+          throw new Error("Server did not confirm customer registration.");
+        }
         toast.success(`Registered ${res.customer.name}`);
         onSuccess?.(res.customer);
       }

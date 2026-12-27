@@ -14,15 +14,29 @@ import {
   MessageCircle,
   BookOpen,
   Filter,
+  AlertCircle,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
+import { PasswordInput } from "@/components/ui/password-input";
 import { apiFetch } from "@/lib/api-client";
+import type { AuthUser } from "@/lib/types";
 
 interface AuthStatus {
   databaseConfigured: boolean;
   hasOwner: boolean;
   schemaMissing?: boolean;
+  connectionError?: boolean;
   error?: string;
+}
+
+function formatLoginError(err: unknown): string {
+  if (err instanceof TypeError && /fetch/i.test(err.message)) {
+    return "Cannot reach the server right now. Check that the app is running and try again.";
+  }
+  if (err instanceof Error && err.message.trim()) {
+    return err.message;
+  }
+  return "Sign in failed. Please check your credentials and try again.";
 }
 
 function LoginFormContent() {
@@ -31,8 +45,10 @@ function LoginFormContent() {
   const nextPath = searchParams.get("next") || "/";
 
   const [status, setStatus] = useState<AuthStatus | null>(null);
+  const [statusCheckError, setStatusCheckError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -40,10 +56,18 @@ function LoginFormContent() {
     fetch("/api/auth/status", { cache: "no-store" })
       .then((res) => res.json())
       .then((data: AuthStatus) => {
-        if (active) setStatus(data);
+        if (active) {
+          setStatus(data);
+          setStatusCheckError(null);
+        }
       })
       .catch(() => {
-        if (active) setStatus(null);
+        if (active) {
+          setStatus(null);
+          setStatusCheckError(
+            "Unable to verify server and database status. Please make sure the app server is running."
+          );
+        }
       });
     return () => {
       active = false;
@@ -52,17 +76,23 @@ function LoginFormContent() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setFormError(null);
     setSubmitting(true);
     try {
-      await apiFetch("/api/auth/login", {
+      const res = await apiFetch<{ user: AuthUser }>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
+      if (!res?.user?.id) {
+        throw new Error("Sign in response was incomplete. Please try again.");
+      }
       toast.success("Welcome back to Anshu Medical Store");
       router.push(nextPath.startsWith("/") ? nextPath : "/");
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Sign in failed");
+      const message = formatLoginError(err);
+      setFormError(message);
+      toast.error(message);
     } finally {
       setSubmitting(false);
     }
@@ -156,11 +186,25 @@ function LoginFormContent() {
               Enter your owner credentials to manage customers and credit sales.
             </p>
 
-            {/* Database / Setup Notice */}
+            {/* Status Check Failure */}
+            {statusCheckError && (
+              <div
+                role="alert"
+                className="mt-5 rounded-xl border border-due-border bg-due-soft p-3.5 text-xs text-due"
+              >
+                <div className="flex items-center gap-2 font-semibold mb-1">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  Server Status Unavailable
+                </div>
+                <p className="leading-relaxed">{statusCheckError}</p>
+              </div>
+            )}
+
+            {/* Database / Setup Notices */}
             {status && !status.databaseConfigured && (
               <div className="mt-5 rounded-xl border border-warn-border bg-warn-soft p-3.5 text-xs text-ink-secondary">
                 <div className="flex items-center gap-2 font-semibold text-warn mb-1">
-                  <Database className="h-4 w-4" />
+                  <Database className="h-4 w-4 shrink-0" />
                   NeonDB Not Configured Yet
                 </div>
                 <p className="leading-relaxed">
@@ -174,11 +218,27 @@ function LoginFormContent() {
               </div>
             )}
 
+            {status && status.databaseConfigured && status.connectionError && (
+              <div
+                role="alert"
+                className="mt-5 rounded-xl border border-due-border bg-due-soft p-3.5 text-xs text-due"
+              >
+                <div className="flex items-center gap-2 font-semibold mb-1">
+                  <Database className="h-4 w-4 shrink-0" />
+                  Cannot Reach NeonDB
+                </div>
+                <p className="leading-relaxed">
+                  {status.error ||
+                    "Check your DATABASE_URL, SSL settings, and network connection, then refresh."}
+                </p>
+              </div>
+            )}
+
             {status && status.databaseConfigured && status.schemaMissing && (
               <div className="mt-5 rounded-xl border border-warn-border bg-warn-soft p-3.5 text-xs text-ink-secondary">
                 <div className="font-semibold text-warn mb-1">Database tables pending</div>
                 <p>
-                  Run <code className="font-mono bg-white px-1 rounded">npm run db:push</code>{" "}
+                  Run <code className="font-mono bg-white px-1 py-0.5 rounded">npm run db:push</code>{" "}
                   to create tables in NeonDB.{" "}
                   <Link href="/setup" className="font-semibold text-brand hover:underline">
                     Open setup →
@@ -187,21 +247,25 @@ function LoginFormContent() {
               </div>
             )}
 
-            {status && status.databaseConfigured && !status.schemaMissing && !status.hasOwner && (
-              <div className="mt-5 rounded-xl border border-brand/25 bg-brand-soft p-3.5 text-xs text-ink">
-                <div className="font-semibold text-brand mb-1">First-time setup</div>
-                <p className="text-ink-secondary">
-                  No owner account exists yet. Create your owner login to start using the store ledger.
-                </p>
-                <Link
-                  href="/setup"
-                  className="mt-2 inline-flex items-center gap-1 font-semibold text-brand hover:underline"
-                >
-                  Create owner account
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            )}
+            {status &&
+              status.databaseConfigured &&
+              !status.schemaMissing &&
+              !status.connectionError &&
+              !status.hasOwner && (
+                <div className="mt-5 rounded-xl border border-brand/25 bg-brand-soft p-3.5 text-xs text-ink">
+                  <div className="font-semibold text-brand mb-1">First-time setup</div>
+                  <p className="text-ink-secondary">
+                    No owner account exists yet. Create your owner login to start using the store ledger.
+                  </p>
+                  <Link
+                    href="/setup"
+                    className="mt-2 inline-flex items-center gap-1 font-semibold text-brand hover:underline"
+                  >
+                    Create owner account
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              )}
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
               <div>
@@ -219,7 +283,10 @@ function LoginFormContent() {
                     required
                     autoComplete="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
                     placeholder="admin@anshumedical.local"
                     className="w-full rounded-xl border border-line bg-white pl-10 pr-4 py-2.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                   />
@@ -233,20 +300,30 @@ function LoginFormContent() {
                 >
                   Password
                 </label>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
-                  <input
-                    id="login-password"
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    className="w-full rounded-xl border border-line bg-white pl-10 pr-4 py-2.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
-                  />
-                </div>
+                <PasswordInput
+                  id="login-password"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  placeholder="Enter your password"
+                  leftIcon={<Lock className="h-4 w-4" />}
+                />
               </div>
+
+              {formError && (
+                <div
+                  role="alert"
+                  aria-live="assertive"
+                  className="flex items-start gap-2.5 rounded-xl border border-due-border bg-due-soft px-3.5 py-3 text-xs sm:text-sm font-medium text-due"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span className="leading-snug">{formError}</span>
+                </div>
+              )}
 
               <button
                 type="submit"

@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { shopSettings, users } from "@/db/schema";
 import { createSession, hashPassword, setSessionCookie } from "@/lib/auth";
 import { setupOwnerSchema } from "@/lib/validators";
-import { handleApiError } from "@/lib/api-helpers";
+import { handleApiError, jsonNoStore } from "@/lib/api-helpers";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
     const db = getDb();
     const [existing] = await db.select({ count: sql<string>`COUNT(*)` }).from(users);
     if (Number(existing?.count ?? 0) > 0) {
-      return NextResponse.json(
+      return jsonNoStore(
         { error: "An owner account is already configured. Please sign in instead." },
         { status: 403 }
       );
@@ -45,9 +46,9 @@ export async function POST(request: Request) {
       .onConflictDoNothing();
 
     const { token, expiresAt } = await createSession(created.id);
-    await setSessionCookie(token, expiresAt);
+    await setSessionCookie(token, expiresAt, request);
 
-    return NextResponse.json({ user: created }, { status: 201 });
+    return jsonNoStore({ user: created }, { status: 201 });
   } catch (error) {
     return handleApiError(error);
   }

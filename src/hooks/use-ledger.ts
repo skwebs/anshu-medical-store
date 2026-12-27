@@ -37,6 +37,17 @@ function buildQuery(params: Record<string, string | number | undefined>) {
   return str ? `?${str}` : "";
 }
 
+async function invalidateKeys(
+  qc: ReturnType<typeof useQueryClient>,
+  keys: readonly (readonly unknown[])[]
+) {
+  await Promise.all(
+    keys.map((queryKey) =>
+      qc.invalidateQueries({ queryKey, refetchType: "active" })
+    )
+  );
+}
+
 export function useAuthUser() {
   return useQuery({
     queryKey: queryKeys.authMe,
@@ -62,10 +73,15 @@ export function useUpdateSettings() {
         method: "PATCH",
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.settings });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
-      qc.invalidateQueries({ queryKey: ["statement"] });
+    onSuccess: async (res) => {
+      if (res?.settings) {
+        qc.setQueryData(queryKeys.settings, { settings: res.settings });
+      }
+      await invalidateKeys(qc, [
+        queryKeys.settings,
+        ["dashboard"],
+        ["statement"],
+      ]);
     },
   });
 }
@@ -144,9 +160,8 @@ export function useCreateCustomer() {
         method: "POST",
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["customers"] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    onSuccess: async () => {
+      await invalidateKeys(qc, [["customers"], ["dashboard"]]);
     },
   });
 }
@@ -159,12 +174,14 @@ export function useUpdateCustomer(id: string) {
         method: "PATCH",
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["customers"] });
-      qc.invalidateQueries({ queryKey: queryKeys.customer(id) });
-      qc.invalidateQueries({ queryKey: ["statement", id] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
-      qc.invalidateQueries({ queryKey: ["transactions"] });
+    onSuccess: async () => {
+      await invalidateKeys(qc, [
+        ["customers"],
+        queryKeys.customer(id),
+        ["statement", id],
+        ["dashboard"],
+        ["transactions"],
+      ]);
     },
   });
 }
@@ -174,10 +191,8 @@ export function useDeleteCustomer() {
   return useMutation({
     mutationFn: (id: string) =>
       apiFetch<{ ok: boolean }>(`/api/customers/${id}`, { method: "DELETE" }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["customers"] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
-      qc.invalidateQueries({ queryKey: ["transactions"] });
+    onSuccess: async () => {
+      await invalidateKeys(qc, [["customers"], ["dashboard"], ["transactions"]]);
     },
   });
 }
@@ -205,12 +220,14 @@ export function useCreateTransaction() {
         method: "POST",
         body: JSON.stringify(payload),
       }),
-    onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["customers"] });
-      qc.invalidateQueries({ queryKey: queryKeys.customer(vars.customerId) });
-      qc.invalidateQueries({ queryKey: ["statement", vars.customerId] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    onSuccess: async (_data, vars) => {
+      await invalidateKeys(qc, [
+        ["transactions"],
+        ["customers"],
+        queryKeys.customer(vars.customerId),
+        ["statement", vars.customerId],
+        ["dashboard"],
+      ]);
     },
   });
 }
@@ -229,12 +246,14 @@ export function useUpdateTransaction() {
         method: "PATCH",
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["customers"] });
-      qc.invalidateQueries({ queryKey: ["customer"] });
-      qc.invalidateQueries({ queryKey: ["statement"] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    onSuccess: async () => {
+      await invalidateKeys(qc, [
+        ["transactions"],
+        ["customers"],
+        ["customer"],
+        ["statement"],
+        ["dashboard"],
+      ]);
     },
   });
 }
@@ -244,12 +263,14 @@ export function useDeleteTransaction() {
   return useMutation({
     mutationFn: (id: string) =>
       apiFetch<{ ok: boolean }>(`/api/transactions/${id}`, { method: "DELETE" }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["transactions"] });
-      qc.invalidateQueries({ queryKey: ["customers"] });
-      qc.invalidateQueries({ queryKey: ["customer"] });
-      qc.invalidateQueries({ queryKey: ["statement"] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    onSuccess: async () => {
+      await invalidateKeys(qc, [
+        ["transactions"],
+        ["customers"],
+        ["customer"],
+        ["statement"],
+        ["dashboard"],
+      ]);
     },
   });
 }

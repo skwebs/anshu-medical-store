@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
 import { createSession, setSessionCookie, verifyPassword } from "@/lib/auth";
 import { loginSchema } from "@/lib/validators";
-import { handleApiError } from "@/lib/api-helpers";
+import { handleApiError, jsonNoStore } from "@/lib/api-helpers";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
@@ -16,16 +17,16 @@ export async function POST(request: Request) {
     const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 
     if (!user || !verifyPassword(parsed.password, user.passwordHash)) {
-      return NextResponse.json(
+      return jsonNoStore(
         { error: "Invalid email or password." },
         { status: 401 }
       );
     }
 
     const { token, expiresAt } = await createSession(user.id);
-    await setSessionCookie(token, expiresAt);
+    await setSessionCookie(token, expiresAt, request);
 
-    return NextResponse.json({
+    return jsonNoStore({
       user: {
         id: user.id,
         name: user.name,

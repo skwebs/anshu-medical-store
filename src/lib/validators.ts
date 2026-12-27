@@ -69,7 +69,8 @@ export const customerSchema = z.object({
   address: optionalString,
   notes: optionalString,
   creditLimit: z
-    .union([z.number(), z.string(), z.null(), z.undefined()])
+    .union([z.number(), z.string(), z.null()])
+    .optional()
     .transform((val) => {
       if (val === null || val === undefined || val === "") return null;
       const num = Number(val);
@@ -84,7 +85,8 @@ export const saleItemSchema = z.object({
   medicineName: z.string().trim().min(1, "Item name is required").max(200),
   quantity: z.coerce
     .number()
-    .positive("Quantity must be greater than 0")
+    .int("Quantity must be a whole number")
+    .min(1, "Quantity must be at least 1")
     .max(100000),
   unitPrice: z.coerce
     .number()
