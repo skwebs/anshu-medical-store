@@ -11,20 +11,25 @@ import {
   ShieldCheck,
   Terminal,
   ArrowLeft,
+  AlertCircle,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { PasswordInput } from "@/components/ui/password-input";
 import { apiFetch } from "@/lib/api-client";
+import type { AuthUser } from "@/lib/types";
 
 interface AuthStatus {
   databaseConfigured: boolean;
   hasOwner: boolean;
   schemaMissing?: boolean;
+  connectionError?: boolean;
+  error?: string;
 }
 
 export default function SetupPage() {
   const router = useRouter();
   const [status, setStatus] = useState<AuthStatus | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
 
   const [shopName, setShopName] = useState("Anshu Medical Store");
@@ -32,41 +37,69 @@ export default function SetupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/status", { cache: "no-store" })
       .then((res) => res.json())
-      .then((data: AuthStatus) => setStatus(data))
-      .catch(() => setStatus(null))
+      .then((data: AuthStatus) => {
+        setStatus(data);
+        setStatusError(null);
+      })
+      .catch(() => {
+        setStatus(null);
+        setStatusError(
+          "Unable to reach the server to check database status. Make sure the app is running."
+        );
+      })
       .finally(() => setLoadingStatus(false));
   }, []);
 
   async function handleSetup(e: React.FormEvent) {
     e.preventDefault();
+    setFormError(null);
     if (password.length < 8) {
-      toast.error("Password must be at least 8 characters.");
+      const msg = "Password must be at least 8 characters.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
     if (password !== confirmPassword) {
-      toast.error("Passwords do not match.");
+      const msg = "Passwords do not match.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
     setSubmitting(true);
     try {
-      await apiFetch("/api/auth/setup", {
+      const res = await apiFetch<{ user: AuthUser }>("/api/auth/setup", {
         method: "POST",
         body: JSON.stringify({ shopName, name, email, password }),
       });
+      if (!res?.user?.id) {
+        throw new Error("Setup response was incomplete. Please try again.");
+      }
       toast.success("Owner account created! Welcome to Anshu Medical Store.");
       router.push("/");
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not complete setup");
+      const msg =
+        err instanceof TypeError && /fetch/i.test(err.message)
+          ? "Cannot reach the server right now. Check that the app is running and try again."
+          : err instanceof Error
+          ? err.message
+          : "Could not complete setup";
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
   }
+
+  const dbReady = Boolean(
+    status?.databaseConfigured && !status.schemaMissing && !status.connectionError
+  );
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col items-center justify-center p-5 sm:p-8">
@@ -93,10 +126,15 @@ export default function SetupPage() {
                 <h2 className="text-base font-bold text-ink">1. NeonDB Connection</h2>
                 {loadingStatus ? (
                   <span className="text-xs text-ink-muted">Checking...</span>
-                ) : status?.databaseConfigured && !status.schemaMissing ? (
+                ) : dbReady ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-paid-soft border border-paid-border px-2.5 py-0.5 text-[11px] font-semibold text-paid">
                     <CheckCircle2 className="h-3 w-3" />
                     Connected &amp; Ready
+                  </span>
+                ) : status?.connectionError || statusError ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-due-soft border border-due-border px-2.5 py-0.5 text-[11px] font-semibold text-due">
+                    <AlertCircle className="h-3 w-3" />
+                    Connection Error
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-warn-soft border border-warn-border px-2.5 py-0.5 text-[11px] font-semibold text-warn">
@@ -105,19 +143,35 @@ export default function SetupPage() {
                 )}
               </div>
 
-              {(!status?.databaseConfigured || status?.schemaMissing) && (
-                <div className="mt-3 rounded-xl bg-ink text-teal-50 p-4 font-mono text-xs space-y-2 overflow-x-auto">
-                  <div className="flex items-center gap-2 text-teal-300 text-[11px] uppercase tracking-wider mb-1">
-                    <Terminal className="h-3.5 w-3.5" />
-                    Run in your project directory
-                  </div>
-                  <p>cp .env.example .env.local</p>
-                  <p className="text-teal-200/75"># Paste your NeonDB DATABASE_URL into .env.local</p>
-                  <p>npm run db:push</p>
-                  <p className="text-teal-200/75"># Optional: load 5 sample customers &amp; bills</p>
-                  <p>npm run db:seed</p>
+              {(status?.connectionError || statusError) && (
+                <div
+                  role="alert"
+                  className="mt-3 flex items-start gap-2 rounded-xl border border-due-border bg-due-soft px-3.5 py-3 text-xs text-due"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    {statusError ||
+                      status?.error ||
+                      "Unable to reach NeonDB. Check DATABASE_URL, SSL, and network connectivity."}
+                  </p>
                 </div>
               )}
+
+              {!statusError &&
+                !status?.connectionError &&
+                (!status?.databaseConfigured || status?.schemaMissing) && (
+                  <div className="mt-3 rounded-xl bg-ink text-teal-50 p-4 font-mono text-xs space-y-2 overflow-x-auto">
+                    <div className="flex items-center gap-2 text-teal-300 text-[11px] uppercase tracking-wider mb-1">
+                      <Terminal className="h-3.5 w-3.5" />
+                      Run in your project directory
+                    </div>
+                    <p>cp .env.example .env.local</p>
+                    <p className="text-teal-200/75"># Paste your NeonDB DATABASE_URL into .env.local</p>
+                    <p>npm run db:push</p>
+                    <p className="text-teal-200/75"># Optional: load 5 sample customers &amp; bills</p>
+                    <p>npm run db:seed</p>
+                  </div>
+                )}
             </div>
           </div>
         </div>
@@ -159,7 +213,10 @@ export default function SetupPage() {
                     type="text"
                     required
                     value={shopName}
-                    onChange={(e) => setShopName(e.target.value)}
+                    onChange={(e) => {
+                      setShopName(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
                     className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                   />
                 </div>
@@ -175,7 +232,10 @@ export default function SetupPage() {
                     type="text"
                     required
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
                     placeholder="e.g. Anshu Verma"
                     className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                   />
@@ -194,7 +254,10 @@ export default function SetupPage() {
                   type="email"
                   required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="owner@anshumedical.in"
                   className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                 />
@@ -214,7 +277,10 @@ export default function SetupPage() {
                     minLength={8}
                     autoComplete="new-password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
                     placeholder="Strong password"
                   />
                 </div>
@@ -231,15 +297,29 @@ export default function SetupPage() {
                     minLength={8}
                     autoComplete="new-password"
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
                     placeholder="Repeat password"
                   />
                 </div>
               </div>
 
+              {formError && (
+                <div
+                  role="alert"
+                  aria-live="assertive"
+                  className="flex items-start gap-2.5 rounded-xl border border-due-border bg-due-soft px-3.5 py-3 text-xs sm:text-sm font-medium text-due"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span className="leading-snug">{formError}</span>
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={submitting || !status?.databaseConfigured || Boolean(status?.schemaMissing)}
+                disabled={submitting || !dbReady}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-hover disabled:opacity-50 transition-colors"
               >
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}

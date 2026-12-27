@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Loader2, Save, Store, Lock } from "lucide-react";
+import { Loader2, Save, Store, Lock, AlertCircle } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ErrorBanner, SkeletonRows } from "@/components/ui/states";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -176,30 +176,42 @@ export default function SettingsPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [changingPwd, setChangingPwd] = useState(false);
 
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
+    setPasswordError(null);
     if (newPassword.length < 8) {
-      toast.error("New password must be at least 8 characters.");
+      const msg = "New password must be at least 8 characters.";
+      setPasswordError(msg);
+      toast.error(msg);
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error("New passwords do not match.");
+      const msg = "New passwords do not match.";
+      setPasswordError(msg);
+      toast.error(msg);
       return;
     }
     setChangingPwd(true);
     try {
-      await apiFetch("/api/auth/change-password", {
+      const res = await apiFetch<{ ok: boolean }>("/api/auth/change-password", {
         method: "POST",
         body: JSON.stringify({ currentPassword, newPassword }),
       });
+      if (res?.ok !== true) {
+        throw new Error("Server did not confirm password update.");
+      }
       toast.success("Password updated successfully");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not change password");
+      const msg =
+        err instanceof Error ? err.message : "Could not change password";
+      setPasswordError(msg);
+      toast.error(msg);
     } finally {
       setChangingPwd(false);
     }
@@ -260,7 +272,10 @@ export default function SettingsPage() {
                 required
                 autoComplete="current-password"
                 value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
+                onChange={(e) => {
+                  setCurrentPassword(e.target.value);
+                  if (passwordError) setPasswordError(null);
+                }}
                 wrapperClassName="max-w-md"
               />
             </div>
@@ -278,7 +293,10 @@ export default function SettingsPage() {
                   minLength={8}
                   autoComplete="new-password"
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                  }}
                 />
               </div>
               <div>
@@ -294,10 +312,23 @@ export default function SettingsPage() {
                   minLength={8}
                   autoComplete="new-password"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                  }}
                 />
               </div>
             </div>
+            {passwordError && (
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="flex max-w-2xl items-start gap-2.5 rounded-xl border border-due-border bg-due-soft px-3.5 py-3 text-xs sm:text-sm font-medium text-due"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span className="leading-snug">{passwordError}</span>
+              </div>
+            )}
             <div className="flex justify-end pt-1">
               <button
                 type="submit"
