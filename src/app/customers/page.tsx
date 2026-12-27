@@ -14,7 +14,8 @@ import {
   Wallet,
   Send,
   Pencil,
-  Trash2,
+  Archive,
+  RotateCcw,
   X,
   Users,
   Mail,
@@ -25,6 +26,7 @@ import { TransactionFormModal } from "@/components/transaction-form-modal";
 import { ShareStatementModal } from "@/components/share-statement-modal";
 import { Modal } from "@/components/ui/modal";
 import {
+  ArchivedBadge,
   BalanceAmount,
   BalanceBadge,
   EmptyState,
@@ -32,17 +34,19 @@ import {
   SkeletonRows,
 } from "@/components/ui/states";
 import {
+  useArchiveCustomer,
   useCustomers,
-  useDeleteCustomer,
+  useRestoreCustomer,
   useShopSettings,
 } from "@/hooks/use-ledger";
 import type { CustomerFilters, CustomerSummary, TransactionType } from "@/lib/types";
-import { downloadCsv, formatCurrency, formatDateDisplay, getInitials } from "@/lib/utils";
+import { cn, downloadCsv, formatCurrency, formatDateDisplay, getInitials } from "@/lib/utils";
 
 export default function CustomersPage() {
   const [filters, setFilters] = useState<CustomerFilters>({
     search: "",
     status: "all",
+    archive: "active",
     minDue: "",
     maxDue: "",
     sort: "highest_due",
@@ -51,7 +55,8 @@ export default function CustomersPage() {
 
   const { data, isLoading, error, refetch } = useCustomers(filters);
   const { data: settingsData } = useShopSettings();
-  const deleteMutation = useDeleteCustomer();
+  const archiveMutation = useArchiveCustomer();
+  const restoreMutation = useRestoreCustomer();
 
   const [customerModal, setCustomerModal] = useState<{
     open: boolean;
@@ -65,7 +70,8 @@ export default function CustomersPage() {
   }>({ open: false, type: "CREDIT_SALE" });
 
   const [shareCustomer, setShareCustomer] = useState<CustomerSummary | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<CustomerSummary | null>(null);
+  const [confirmArchive, setConfirmArchive] = useState<CustomerSummary | null>(null);
+  const [archiveReason, setArchiveReason] = useState("");
 
   const customers = data?.customers ?? [];
   const totalFilteredDue = customers.reduce(
@@ -80,13 +86,14 @@ export default function CustomersPage() {
     Boolean(filters.maxDue);
 
   function resetFilters() {
-    setFilters({
+    setFilters((prev) => ({
       search: "",
       status: "all",
+      archive: prev.archive ?? "active",
       minDue: "",
       maxDue: "",
       sort: "highest_due",
-    });
+    }));
   }
 
   function handleExportCsv() {
@@ -98,6 +105,7 @@ export default function CustomersPage() {
       `anshu-medical-customers-${new Date().toISOString().slice(0, 10)}.csv`,
       [
         "Name",
+        "Account Status",
         "Contact Number",
         "Email",
         "Address",
@@ -109,6 +117,7 @@ export default function CustomersPage() {
       ],
       customers.map((c) => [
         c.name,
+        c.isArchived ? "Archived" : "Active",
         c.phone ?? "",
         c.email ?? "",
         c.address ?? "",
@@ -122,24 +131,40 @@ export default function CustomersPage() {
     toast.success(`Exported ${customers.length} customers to CSV`);
   }
 
-  async function handleConfirmDelete() {
-    if (!confirmDelete) return;
+  async function handleConfirmArchive() {
+    if (!confirmArchive) return;
     try {
-      const res = await deleteMutation.mutateAsync(confirmDelete.id);
-      if (res?.ok !== true) {
-        throw new Error("Server did not confirm customer deletion.");
+      const res = await archiveMutation.mutateAsync({
+        id: confirmArchive.id,
+        reason: archiveReason.trim() || null,
+      });
+      if (!res?.customer?.id || !res.customer.isArchived) {
+        throw new Error("Server did not confirm customer archiving.");
       }
-      toast.success(`Deleted ${confirmDelete.name}`);
-      setConfirmDelete(null);
+      toast.success(`Archived ${confirmArchive.name} (all history preserved)`);
+      setConfirmArchive(null);
+      setArchiveReason("");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not delete customer");
+      toast.error(err instanceof Error ? err.message : "Could not archive customer");
+    }
+  }
+
+  async function handleRestore(customer: CustomerSummary) {
+    try {
+      const res = await restoreMutation.mutateAsync(customer.id);
+      if (!res?.customer?.id || res.customer.isArchived) {
+        throw new Error("Server did not confirm customer restore.");
+      }
+      toast.success(`Restored ${customer.name} to active customers`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not restore customer");
     }
   }
 
   return (
     <AppShell
       title="Customers"
-      subtitle={`${customers.length} shown · Total due: ${formatCurrency(totalFilteredDue)}`}
+      subtitle={`${customers.length} ${filters.archive === "archived" ? "archived" : filters.archive === "all" ? "total" : "active"} shown · Total due: ${formatCurrency(totalFilteredDue)}`}
       onQuickCreditSale={() => setTxModal({ open: true, type: "CREDIT_SALE" })}
       actions={
         <div className="flex items-center gap-2">
@@ -165,8 +190,40 @@ export default function CustomersPage() {
       <div className="space-y-4">
         {error && <ErrorBanner error={error} onRetry={() => refetch()} />}
 
-        {/* Filter Toolbar */}
+        {/* Archive View Tabs + Filter Toolbar */}
         <div className="rounded-2xl border border-line bg-surface p-4 shadow-[0_1px_2px_rgba(16,32,29,0.03)] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-line">
+            <div className="inline-flex items-center gap-1 rounded-xl bg-surface-muted p-1">
+              {[
+                { key: "active", label: "Active" },
+                { key: "archived", label: "Archived" },
+                { key: "all", label: "All Customers" },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      archive: tab.key as CustomerFilters["archive"],
+                    }))
+                  }
+                  className={cn(
+                    "rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
+                    filters.archive === tab.key
+                      ? "bg-white text-ink shadow-sm"
+                      : "text-ink-muted hover:text-ink"
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-ink-muted">
+              Customer records cannot be deleted — archive inactive customers to preserve history.
+            </p>
+          </div>
+
           <div className="flex flex-col md:flex-row gap-3">
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
@@ -281,11 +338,19 @@ export default function CustomersPage() {
           ) : customers.length === 0 ? (
             <div className="p-8">
               <EmptyState
-                icon={<Users className="h-5 w-5" />}
-                title={hasActiveFilters ? "No matching customers" : "No customers registered yet"}
+                icon={filters.archive === "archived" ? <Archive className="h-5 w-5" /> : <Users className="h-5 w-5" />}
+                title={
+                  hasActiveFilters
+                    ? "No matching customers"
+                    : filters.archive === "archived"
+                    ? "No archived customers"
+                    : "No customers registered yet"
+                }
                 description={
                   hasActiveFilters
                     ? "Try clearing your search or adjusting the balance filter."
+                    : filters.archive === "archived"
+                    ? "Archived customers will appear here with all their transaction history preserved."
                     : "Register your first customer with their name, contact number, and address."
                 }
                 action={
@@ -296,6 +361,14 @@ export default function CustomersPage() {
                       className="rounded-xl border border-line bg-white px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-muted"
                     >
                       Clear Filters
+                    </button>
+                  ) : filters.archive === "archived" ? (
+                    <button
+                      type="button"
+                      onClick={() => setFilters((prev) => ({ ...prev, archive: "active" }))}
+                      className="rounded-xl border border-line bg-white px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-muted"
+                    >
+                      View Active Customers
                     </button>
                   ) : (
                     <button
@@ -330,19 +403,32 @@ export default function CustomersPage() {
                     {customers.map((c) => (
                       <tr
                         key={c.id}
-                        className="hover:bg-canvas/60 transition-colors group"
+                        className={cn(
+                          "hover:bg-canvas/60 transition-colors group",
+                          c.isArchived && "bg-slate-50/60"
+                        )}
                       >
                         <td className="py-3.5 px-5">
                           <Link
                             href={`/customers/${c.id}`}
                             className="flex items-center gap-3 min-w-0"
                           >
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand">
+                            <div
+                              className={cn(
+                                "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold",
+                                c.isArchived
+                                  ? "bg-slate-200 text-slate-600"
+                                  : "bg-brand-soft text-brand"
+                              )}
+                            >
                               {getInitials(c.name)}
                             </div>
                             <div className="min-w-0">
-                              <div className="truncate font-semibold text-ink group-hover:text-brand transition-colors">
-                                {c.name}
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="truncate font-semibold text-ink group-hover:text-brand transition-colors">
+                                  {c.name}
+                                </span>
+                                {c.isArchived && <ArchivedBadge />}
                               </div>
                               <div className="text-[11px] text-ink-muted">
                                 {c.lastTransactionDate
@@ -391,20 +477,22 @@ export default function CustomersPage() {
                         </td>
                         <td className="py-3.5 px-5">
                           <div className="flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setTxModal({
-                                  open: true,
-                                  type: "CREDIT_SALE",
-                                  customerId: c.id,
-                                })
-                              }
-                              title="Record credit sale"
-                              className="rounded-lg p-1.5 text-due hover:bg-due-soft transition-colors"
-                            >
-                              <ReceiptText className="h-4 w-4" />
-                            </button>
+                            {!c.isArchived && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTxModal({
+                                    open: true,
+                                    type: "CREDIT_SALE",
+                                    customerId: c.id,
+                                  })
+                                }
+                                title="Record credit sale"
+                                className="rounded-lg p-1.5 text-due hover:bg-due-soft transition-colors"
+                              >
+                                <ReceiptText className="h-4 w-4" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() =>
@@ -435,14 +523,29 @@ export default function CustomersPage() {
                             >
                               <Pencil className="h-4 w-4" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDelete(c)}
-                              title="Delete customer"
-                              className="rounded-lg p-1.5 text-ink-muted hover:bg-due-soft hover:text-due transition-colors"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                            {c.isArchived ? (
+                              <button
+                                type="button"
+                                onClick={() => handleRestore(c)}
+                                disabled={restoreMutation.isPending}
+                                title="Restore customer to active list"
+                                className="rounded-lg p-1.5 text-brand hover:bg-brand-soft transition-colors disabled:opacity-50"
+                              >
+                                <RotateCcw className="h-4 w-4" />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmArchive(c);
+                                  setArchiveReason("");
+                                }}
+                                title="Archive customer (keeps history safe)"
+                                className="rounded-lg p-1.5 text-ink-muted hover:bg-warn-soft hover:text-warn transition-colors"
+                              >
+                                <Archive className="h-4 w-4" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -454,17 +557,30 @@ export default function CustomersPage() {
               {/* Mobile / Tablet Card List */}
               <div className="lg:hidden divide-y divide-line">
                 {customers.map((c) => (
-                  <div key={c.id} className="p-4 space-y-3">
+                  <div
+                    key={c.id}
+                    className={cn("p-4 space-y-3", c.isArchived && "bg-slate-50/60")}
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <Link
                         href={`/customers/${c.id}`}
                         className="flex items-center gap-3 min-w-0 flex-1"
                       >
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand">
+                        <div
+                          className={cn(
+                            "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold",
+                            c.isArchived
+                              ? "bg-slate-200 text-slate-600"
+                              : "bg-brand-soft text-brand"
+                          )}
+                        >
                           {getInitials(c.name)}
                         </div>
                         <div className="min-w-0">
-                          <div className="truncate font-semibold text-ink">{c.name}</div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="truncate font-semibold text-ink">{c.name}</span>
+                            {c.isArchived && <ArchivedBadge />}
+                          </div>
                           <div className="truncate text-xs text-ink-muted">
                             {c.phone || c.address || "Tap to view ledger"}
                           </div>
@@ -478,24 +594,26 @@ export default function CustomersPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                       <div className="text-[11px] text-ink-muted tabular-nums">
                         Billed {formatCurrency(c.totalCredit)} · Paid {formatCurrency(c.totalPaid)}
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTxModal({
-                              open: true,
-                              type: "CREDIT_SALE",
-                              customerId: c.id,
-                            })
-                          }
-                          className="rounded-lg bg-due-soft px-2.5 py-1.5 text-[11px] font-semibold text-due"
-                        >
-                          + Sale
-                        </button>
+                        {!c.isArchived && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTxModal({
+                                open: true,
+                                type: "CREDIT_SALE",
+                                customerId: c.id,
+                              })
+                            }
+                            className="rounded-lg bg-due-soft px-2.5 py-1.5 text-[11px] font-semibold text-due"
+                          >
+                            + Sale
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() =>
@@ -517,6 +635,28 @@ export default function CustomersPage() {
                         >
                           <Send className="h-3.5 w-3.5" />
                         </button>
+                        {c.isArchived ? (
+                          <button
+                            type="button"
+                            onClick={() => handleRestore(c)}
+                            aria-label="Restore customer"
+                            className="rounded-lg border border-brand/30 bg-brand-soft p-1.5 text-brand"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmArchive(c);
+                              setArchiveReason("");
+                            }}
+                            aria-label="Archive customer"
+                            className="rounded-lg border border-line bg-white p-1.5 text-ink-secondary"
+                          >
+                            <Archive className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -545,37 +685,62 @@ export default function CustomersPage() {
         shop={settingsData?.settings ?? null}
       />
 
-      {/* Delete Confirmation Modal */}
+      {/* Archive Confirmation Modal */}
       <Modal
-        open={Boolean(confirmDelete)}
-        onClose={() => setConfirmDelete(null)}
-        title="Delete Customer Account?"
-        description="This permanently removes the customer and all of their credit sales and payment records."
+        open={Boolean(confirmArchive)}
+        onClose={() => setConfirmArchive(null)}
+        title="Archive Customer Account?"
+        description="Customer records and transaction history are never permanently deleted."
         size="sm"
       >
         <div className="space-y-4">
-          <div className="rounded-xl border border-due-border bg-due-soft p-3.5 text-sm text-due">
-            Deleting <strong>{confirmDelete?.name}</strong> (Balance:{" "}
-            <strong className="tabular-nums">
-              {formatCurrency(confirmDelete?.balanceDue ?? 0)}
+          <div className="rounded-xl border border-warn-border bg-warn-soft p-3.5 text-xs sm:text-sm text-ink-secondary leading-relaxed">
+            Archiving <strong className="text-ink">{confirmArchive?.name}</strong>{" "}
+            (Balance:{" "}
+            <strong className="tabular-nums text-ink">
+              {formatCurrency(confirmArchive?.balanceDue ?? 0)}
             </strong>
-            ) cannot be undone.
+            ):
+            <ul className="mt-2 list-disc pl-4 space-y-1 text-xs">
+              <li>Preserves all credit sales, payments, and statements.</li>
+              <li>Keeps pending dues counted in Dashboard totals.</li>
+              <li>Blocks new credit sales until restored (payments still allowed).</li>
+            </ul>
           </div>
+
+          <div>
+            <label
+              htmlFor="archive-reason"
+              className="block text-xs font-semibold uppercase tracking-wide text-ink-secondary mb-1.5"
+            >
+              Reason <span className="font-normal lowercase text-ink-muted">(optional)</span>
+            </label>
+            <input
+              id="archive-reason"
+              type="text"
+              value={archiveReason}
+              onChange={(e) => setArchiveReason(e.target.value)}
+              placeholder="e.g. Moved out of area, account inactive"
+              className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+            />
+          </div>
+
           <div className="flex justify-end gap-2.5">
             <button
               type="button"
-              onClick={() => setConfirmDelete(null)}
+              onClick={() => setConfirmArchive(null)}
               className="rounded-xl border border-line bg-white px-4 py-2 text-sm font-medium text-ink-secondary hover:bg-surface-muted"
             >
               Cancel
             </button>
             <button
               type="button"
-              disabled={deleteMutation.isPending}
-              onClick={handleConfirmDelete}
-              className="rounded-xl bg-due px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+              disabled={archiveMutation.isPending}
+              onClick={handleConfirmArchive}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-warn px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
             >
-              {deleteMutation.isPending ? "Deleting..." : "Delete Permanently"}
+              <Archive className="h-4 w-4" />
+              {archiveMutation.isPending ? "Archiving..." : "Archive Customer"}
             </button>
           </div>
         </div>

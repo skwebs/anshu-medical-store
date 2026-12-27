@@ -14,6 +14,7 @@ import {
 import { AppShell } from "@/components/app-shell";
 import { ShareStatementModal } from "@/components/share-statement-modal";
 import {
+  ArchivedBadge,
   BalanceAmount,
   EmptyState,
   ErrorBanner,
@@ -137,8 +138,11 @@ export default function StatementsPage() {
                         {getInitials(customer.name)}
                       </div>
                       <div className="min-w-0">
-                        <div className="truncate font-semibold text-ink group-hover:text-brand transition-colors">
-                          {customer.name}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate font-semibold text-ink group-hover:text-brand transition-colors">
+                            {customer.name}
+                          </span>
+                          {customer.isArchived && <ArchivedBadge className="shrink-0" />}
                         </div>
                         <div className="truncate text-xs text-ink-muted">
                           {customer.phone || customer.email || "No phone/email saved"}

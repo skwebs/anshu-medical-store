@@ -127,7 +127,14 @@ function PrintableStatementContent({ id }: { id: string }) {
             <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted mb-1.5">
               Statement For
             </div>
-            <div className="text-base font-bold text-ink">{customer.name}</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-base font-bold text-ink">{customer.name}</span>
+              {customer.isArchived && (
+                <span className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                  Archived
+                </span>
+              )}
+            </div>
             {customer.phone && (
               <p className="text-xs text-ink-secondary mt-0.5">Ph: {customer.phone}</p>
             )}

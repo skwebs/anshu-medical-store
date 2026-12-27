@@ -98,6 +98,7 @@ export function useCustomers(filters: CustomerFilters = {}) {
   const qs = buildQuery({
     search: filters.search,
     status: filters.status,
+    archive: filters.archive,
     minDue: filters.minDue,
     maxDue: filters.maxDue,
     sort: filters.sort,
@@ -186,13 +187,41 @@ export function useUpdateCustomer(id: string) {
   });
 }
 
-export function useDeleteCustomer() {
+export function useArchiveCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason?: string | null }) =>
+      apiFetch<{ customer: CustomerSummary }>(`/api/customers/${id}/archive`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reason ?? null }),
+      }),
+    onSuccess: async (_data, vars) => {
+      await invalidateKeys(qc, [
+        ["customers"],
+        queryKeys.customer(vars.id),
+        ["statement", vars.id],
+        ["dashboard"],
+        ["transactions"],
+      ]);
+    },
+  });
+}
+
+export function useRestoreCustomer() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) =>
-      apiFetch<{ ok: boolean }>(`/api/customers/${id}`, { method: "DELETE" }),
-    onSuccess: async () => {
-      await invalidateKeys(qc, [["customers"], ["dashboard"], ["transactions"]]);
+      apiFetch<{ customer: CustomerSummary }>(`/api/customers/${id}/restore`, {
+        method: "POST",
+      }),
+    onSuccess: async (_data, id) => {
+      await invalidateKeys(qc, [
+        ["customers"],
+        queryKeys.customer(id),
+        ["statement", id],
+        ["dashboard"],
+        ["transactions"],
+      ]);
     },
   });
 }

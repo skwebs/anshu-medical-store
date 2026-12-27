@@ -29,6 +29,9 @@ export interface CustomerSummary {
   address: string | null;
   notes: string | null;
   creditLimit: number | null;
+  isArchived: boolean;
+  archivedAt: string | null;
+  archivedReason: string | null;
   createdAt: string;
   updatedAt: string;
   totalCredit: number;
@@ -55,6 +58,7 @@ export interface LedgerTransactionDTO {
   customerName: string;
   customerPhone: string | null;
   customerEmail: string | null;
+  customerIsArchived?: boolean;
   type: TransactionType;
   amount: number;
   transactionDate: string;
@@ -86,6 +90,8 @@ export interface DashboardSummaryResponse {
   kpis: {
     totalOutstanding: number;
     totalCustomers: number;
+    activeCustomers: number;
+    archivedCustomers: number;
     customersWithDue: number;
     creditThisPeriod: number;
     collectedThisPeriod: number;
@@ -108,6 +114,7 @@ export interface DashboardSummaryResponse {
 export interface CustomerFilters {
   search?: string;
   status?: "all" | "due" | "settled" | "over_limit" | "advance";
+  archive?: "active" | "archived" | "all";
   minDue?: string;
   maxDue?: string;
   sort?: "highest_due" | "lowest_due" | "recent" | "name_asc" | "newest";

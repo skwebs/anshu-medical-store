@@ -12,9 +12,16 @@ export async function GET(request: Request) {
   try {
     await requireAuth();
     const { searchParams } = new URL(request.url);
+    const archiveParam = searchParams.get("archive");
+    const archive: CustomerFilters["archive"] =
+      archiveParam === "active" || archiveParam === "archived"
+        ? archiveParam
+        : "all";
+
     const filters: CustomerFilters = {
       search: searchParams.get("search") ?? undefined,
       status: (searchParams.get("status") as CustomerFilters["status"]) ?? "all",
+      archive,
       minDue: searchParams.get("minDue") ?? undefined,
       maxDue: searchParams.get("maxDue") ?? undefined,
       sort: (searchParams.get("sort") as CustomerFilters["sort"]) ?? "highest_due",
@@ -58,6 +65,9 @@ export async function POST(request: Request) {
         customer: {
           ...created,
           creditLimit: created.creditLimit !== null ? Number(created.creditLimit) : null,
+          isArchived: Boolean(created.isArchived),
+          archivedAt: created.archivedAt ? created.archivedAt.toISOString() : null,
+          archivedReason: created.archivedReason ?? null,
           totalCredit: 0,
           totalPaid: 0,
           balanceDue: 0,

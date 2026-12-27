@@ -5,6 +5,7 @@ import {
   numeric,
   timestamp,
   date,
+  boolean,
   index,
 } from "drizzle-orm/pg-core";
 
@@ -65,6 +66,9 @@ export const customers = pgTable(
     address: text("address"),
     notes: text("notes"),
     creditLimit: numeric("credit_limit", { precision: 12, scale: 2 }),
+    isArchived: boolean("is_archived").notNull().default(false),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    archivedReason: text("archived_reason"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -75,6 +79,7 @@ export const customers = pgTable(
   (table) => [
     index("customers_name_idx").on(table.name),
     index("customers_phone_idx").on(table.phone),
+    index("customers_is_archived_idx").on(table.isArchived),
   ]
 );
 
@@ -84,7 +89,7 @@ export const ledgerTransactions = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     customerId: uuid("customer_id")
       .notNull()
-      .references(() => customers.id, { onDelete: "cascade" }),
+      .references(() => customers.id, { onDelete: "restrict" }),
     type: text("type", { enum: ["CREDIT_SALE", "PAYMENT"] }).notNull(),
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
     transactionDate: date("transaction_date").notNull(),

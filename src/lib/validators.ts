@@ -81,6 +81,16 @@ export const customerSchema = z.object({
     }),
 });
 
+export const archiveCustomerSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .max(300, "Reason is too long")
+    .optional()
+    .nullable()
+    .transform((val) => (val && val.trim() !== "" ? val.trim() : null)),
+});
+
 export const saleItemSchema = z.object({
   medicineName: z.string().trim().min(1, "Item name is required").max(200),
   quantity: z.coerce

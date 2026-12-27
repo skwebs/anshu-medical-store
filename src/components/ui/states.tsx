@@ -1,9 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, Database, CheckCircle2, ArrowUpRight } from "lucide-react";
+import {
+  AlertTriangle,
+  Archive,
+  Database,
+  CheckCircle2,
+  ArrowUpRight,
+} from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
 import { ApiError } from "@/lib/api-client";
+
+export function ArchivedBadge({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 whitespace-nowrap",
+        className
+      )}
+    >
+      <Archive className="h-2.5 w-2.5 shrink-0" />
+      Archived
+    </span>
+  );
+}
 
 export function BalanceBadge({
   balance,

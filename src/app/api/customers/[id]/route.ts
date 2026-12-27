@@ -75,17 +75,22 @@ export async function DELETE(_request: Request, context: RouteContext) {
       return jsonNoStore({ error: "Invalid customer ID" }, { status: 400 });
     }
 
-    const db = getDb();
-    const [deleted] = await db
-      .delete(customers)
-      .where(eq(customers.id, id))
-      .returning({ id: customers.id });
-
-    if (!deleted) {
+    const customer = await fetchCustomerById(id);
+    if (!customer) {
       return jsonNoStore({ error: "Customer not found" }, { status: 404 });
     }
 
-    return jsonNoStore({ ok: true, id: deleted.id });
+    return jsonNoStore(
+      {
+        error:
+          customer.transactionCount > 0
+            ? `Cannot permanently delete ${customer.name} because they have ${customer.transactionCount} transaction record${customer.transactionCount === 1 ? "" : "s"}. Archive this customer instead to keep financial history safe.`
+            : "Customer records cannot be permanently deleted. Archive this customer instead.",
+        code: "ARCHIVE_REQUIRED",
+        transactionCount: customer.transactionCount,
+      },
+      { status: 409 }
+    );
   } catch (error) {
     return handleApiError(error);
   }

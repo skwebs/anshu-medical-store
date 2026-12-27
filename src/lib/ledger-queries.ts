@@ -86,6 +86,9 @@ export async function fetchCustomerSummaries(
       address: c.address,
       notes: c.notes,
       creditLimit,
+      isArchived: Boolean(c.isArchived),
+      archivedAt: c.archivedAt ? c.archivedAt.toISOString() : null,
+      archivedReason: c.archivedReason ?? null,
       createdAt: c.createdAt.toISOString(),
       updatedAt: c.updatedAt.toISOString(),
       totalCredit,
@@ -98,6 +101,13 @@ export async function fetchCustomerSummaries(
       isOverLimit,
     };
   });
+
+  // Archive filter ("all" returns both active and archived)
+  if (filters.archive === "active") {
+    summaries = summaries.filter((c) => !c.isArchived);
+  } else if (filters.archive === "archived") {
+    summaries = summaries.filter((c) => c.isArchived);
+  }
 
   // Search filter
   const search = filters.search?.trim().toLowerCase();
@@ -199,6 +209,9 @@ export async function fetchCustomerById(id: string): Promise<CustomerSummary | n
     address: c.address,
     notes: c.notes,
     creditLimit,
+    isArchived: Boolean(c.isArchived),
+    archivedAt: c.archivedAt ? c.archivedAt.toISOString() : null,
+    archivedReason: c.archivedReason ?? null,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
     totalCredit,
@@ -264,6 +277,7 @@ export async function fetchTransactions(
       customerName: customers.name,
       customerPhone: customers.phone,
       customerEmail: customers.email,
+      customerIsArchived: customers.isArchived,
     })
     .from(ledgerTransactions)
     .innerJoin(customers, eq(ledgerTransactions.customerId, customers.id))
@@ -279,6 +293,7 @@ export async function fetchTransactions(
     customerName: r.customerName,
     customerPhone: r.customerPhone,
     customerEmail: r.customerEmail,
+    customerIsArchived: Boolean(r.customerIsArchived),
     type: r.tx.type,
     amount: toNumber(r.tx.amount),
     transactionDate: r.tx.transactionDate,
@@ -372,6 +387,7 @@ export async function fetchCustomerStatement(
       customerName: customer.name,
       customerPhone: customer.phone,
       customerEmail: customer.email,
+      customerIsArchived: customer.isArchived,
       type: tx.type,
       amount,
       transactionDate: tx.transactionDate,
@@ -403,9 +419,10 @@ export async function fetchDashboardSummary(periodDays = 30): Promise<DashboardS
   const todayStr = format(today, "yyyy-MM-dd");
   const startStr = format(subDays(today, safeDays - 1), "yyyy-MM-dd");
 
+  // Always include archived customers so pending dues remain counted in Total Outstanding Due
   const [shop, customerSummaries, periodTxs, recentTxs] = await Promise.all([
     getShopSettings(),
-    fetchCustomerSummaries({ sort: "highest_due" }),
+    fetchCustomerSummaries({ sort: "highest_due", archive: "all" }),
     fetchTransactions({ from: startStr, to: todayStr, limit: 2000 }),
     fetchTransactions({ limit: 8 }),
   ]);
@@ -413,6 +430,8 @@ export async function fetchDashboardSummary(periodDays = 30): Promise<DashboardS
   const totalOutstanding = Math.round(
     customerSummaries.reduce((sum, c) => sum + (c.balanceDue > 0 ? c.balanceDue : 0), 0) * 100
   ) / 100;
+  const archivedCustomers = customerSummaries.filter((c) => c.isArchived).length;
+  const activeCustomers = customerSummaries.length - archivedCustomers;
   const customersWithDue = customerSummaries.filter((c) => c.balanceDue > 0).length;
   const overLimitCount = customerSummaries.filter((c) => c.isOverLimit).length;
 
@@ -486,6 +505,8 @@ export async function fetchDashboardSummary(periodDays = 30): Promise<DashboardS
     kpis: {
       totalOutstanding,
       totalCustomers: customerSummaries.length,
+      activeCustomers,
+      archivedCustomers,
       customersWithDue,
       creditThisPeriod: Math.round(creditThisPeriod * 100) / 100,
       collectedThisPeriod: Math.round(collectedThisPeriod * 100) / 100,

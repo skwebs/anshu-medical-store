@@ -45,13 +45,27 @@ export async function POST(request: Request) {
 
     // Ensure customer exists
     const [customer] = await db
-      .select({ id: customers.id, name: customers.name })
+      .select({
+        id: customers.id,
+        name: customers.name,
+        isArchived: customers.isArchived,
+      })
       .from(customers)
       .where(eq(customers.id, parsed.customerId))
       .limit(1);
 
     if (!customer) {
       return jsonNoStore({ error: "Customer not found" }, { status: 404 });
+    }
+
+    if (parsed.type === "CREDIT_SALE" && customer.isArchived) {
+      return jsonNoStore(
+        {
+          error: `${customer.name} is archived. Restore this customer before recording a new credit sale. Payments can still be accepted.`,
+          code: "CUSTOMER_ARCHIVED",
+        },
+        { status: 409 }
+      );
     }
 
     const items = parsed.type === "CREDIT_SALE" ? parsed.items ?? [] : [];

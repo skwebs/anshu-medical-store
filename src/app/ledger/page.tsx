@@ -19,7 +19,12 @@ import {
 import { AppShell } from "@/components/app-shell";
 import { TransactionFormModal } from "@/components/transaction-form-modal";
 import { Modal } from "@/components/ui/modal";
-import { EmptyState, ErrorBanner, SkeletonRows } from "@/components/ui/states";
+import {
+  ArchivedBadge,
+  EmptyState,
+  ErrorBanner,
+  SkeletonRows,
+} from "@/components/ui/states";
 import {
   useCustomers,
   useDeleteTransaction,
@@ -425,12 +430,15 @@ export default function LedgerPage() {
                       </div>
 
                       <div className="md:col-span-3 min-w-0">
-                        <Link
-                          href={`/customers/${tx.customerId}`}
-                          className="font-semibold text-sm text-ink hover:text-brand hover:underline truncate block"
-                        >
-                          {tx.customerName}
-                        </Link>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Link
+                            href={`/customers/${tx.customerId}`}
+                            className="font-semibold text-sm text-ink hover:text-brand hover:underline truncate"
+                          >
+                            {tx.customerName}
+                          </Link>
+                          {tx.customerIsArchived && <ArchivedBadge className="shrink-0" />}
+                        </div>
                         {tx.invoiceNumber && (
                           <span className="text-[11px] font-mono text-ink-muted">
                             #{tx.invoiceNumber}

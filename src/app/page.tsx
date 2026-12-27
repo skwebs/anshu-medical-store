@@ -20,6 +20,7 @@ import { CustomerFormModal } from "@/components/customer-form-modal";
 import { TransactionFormModal } from "@/components/transaction-form-modal";
 import { ShareStatementModal } from "@/components/share-statement-modal";
 import {
+  ArchivedBadge,
   BalanceAmount,
   EmptyState,
   ErrorBanner,
@@ -114,6 +115,11 @@ export default function OverviewPage() {
                 {kpis?.customersWithDue ?? 0}
               </strong>{" "}
               of {kpis?.totalCustomers ?? 0} customers
+              {(kpis?.archivedCustomers ?? 0) > 0 && (
+                <span className="ml-1">
+                  (incl. {kpis?.archivedCustomers} archived)
+                </span>
+              )}
               {(kpis?.overLimitCount ?? 0) > 0 && (
                 <span className="ml-1.5 inline-flex items-center gap-0.5 font-semibold text-warn">
                   · <AlertTriangle className="h-3 w-3" /> {kpis?.overLimitCount} over limit
@@ -262,8 +268,11 @@ export default function OverviewPage() {
                         {getInitials(customer.name)}
                       </div>
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-ink group-hover:text-brand transition-colors">
-                          {customer.name}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate text-sm font-semibold text-ink group-hover:text-brand transition-colors">
+                            {customer.name}
+                          </span>
+                          {customer.isArchived && <ArchivedBadge className="shrink-0" />}
                         </div>
                         <div className="truncate text-xs text-ink-muted">
                           {customer.phone || "No phone saved"}
@@ -361,12 +370,15 @@ export default function OverviewPage() {
                         {formatDateDisplay(tx.transactionDate)}
                       </td>
                       <td className="py-3 px-4 font-semibold text-ink">
-                        <Link
-                          href={`/customers/${tx.customerId}`}
-                          className="hover:text-brand hover:underline"
-                        >
-                          {tx.customerName}
-                        </Link>
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href={`/customers/${tx.customerId}`}
+                            className="hover:text-brand hover:underline"
+                          >
+                            {tx.customerName}
+                          </Link>
+                          {tx.customerIsArchived && <ArchivedBadge className="shrink-0" />}
+                        </div>
                       </td>
                       <td className="py-3 px-4 hidden md:table-cell text-xs text-ink-muted max-w-xs truncate">
                         {tx.type === "CREDIT_SALE"

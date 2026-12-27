@@ -52,7 +52,7 @@ function TransactionFormBody({
   editingTransaction,
 }: Omit<TransactionFormModalProps, "open">) {
   const isEditing = Boolean(editingTransaction);
-  const { data: customersData } = useCustomers({ sort: "name_asc" });
+  const { data: customersData } = useCustomers({ sort: "name_asc", archive: "all" });
   const createMutation = useCreateTransaction();
   const updateMutation = useUpdateTransaction();
 
@@ -90,13 +90,17 @@ function TransactionFormBody({
       : [{ medicineName: "", quantity: "1", unitPrice: "" }]
   );
 
-  const customersList = useMemo(
+  const allCustomers = useMemo(
     () => customersData?.customers ?? [],
     [customersData]
   );
+  const customersList = useMemo(() => {
+    if (isEditing || type === "PAYMENT") return allCustomers;
+    return allCustomers.filter((c) => !c.isArchived);
+  }, [allCustomers, isEditing, type]);
   const selectedCustomer = useMemo(
-    () => customersList.find((c) => c.id === customerId),
-    [customersList, customerId]
+    () => allCustomers.find((c) => c.id === customerId),
+    [allCustomers, customerId]
   );
 
   const itemizedTotal = useMemo(() => {
@@ -132,6 +136,13 @@ function TransactionFormBody({
     e.preventDefault();
     if (!customerId) {
       toast.error("Please select a customer.");
+      return;
+    }
+
+    if (!isEditing && type === "CREDIT_SALE" && selectedCustomer?.isArchived) {
+      toast.error(
+        `${selectedCustomer.name} is archived. Restore this customer before recording a new credit sale.`
+      );
       return;
     }
 
@@ -214,7 +225,12 @@ function TransactionFormBody({
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface-muted p-1">
           <button
             type="button"
-            onClick={() => setType("CREDIT_SALE")}
+            onClick={() => {
+              setType("CREDIT_SALE");
+              if (selectedCustomer?.isArchived) {
+                setCustomerId("");
+              }
+            }}
             className={cn(
               "flex items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-semibold transition-all",
               type === "CREDIT_SALE"
@@ -253,7 +269,11 @@ function TransactionFormBody({
             id="tx-customer"
             required
             disabled={isEditing}
-            value={customerId}
+            value={
+              !isEditing && type === "CREDIT_SALE" && selectedCustomer?.isArchived
+                ? ""
+                : customerId
+            }
             onChange={(e) => setCustomerId(e.target.value)}
             className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 disabled:bg-surface-muted"
           >
@@ -261,10 +281,16 @@ function TransactionFormBody({
             {customersList.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
+                {c.isArchived ? " (Archived)" : ""}
                 {c.balanceDue > 0 ? ` (Due: ${formatCurrency(c.balanceDue)})` : ""}
               </option>
             ))}
           </select>
+          {!isEditing && type === "CREDIT_SALE" && selectedCustomer?.isArchived && (
+            <p className="mt-1 text-xs font-medium text-warn">
+              {selectedCustomer.name} is archived. Restore them first for new credit sales, or switch to Payment.
+            </p>
+          )}
           {selectedCustomer && (
             <p className="mt-1 text-xs text-ink-muted">
               Current balance:{" "}
